@@ -1,155 +1,109 @@
 # Ingestão e Busca Semântica com LangChain e Postgres
 
-## Objetivo
+Solução do desafio "Ingestão e Busca Semântica" do MBA em Engenharia de Software com IA da Full Cycle. O enunciado
+original está no [repositório base](https://github.com/devfullcycle/mba-ia-desafio-ingestao-busca).
 
-Você deve entregar um software capaz de:
+O projeto lê o `document.pdf`, grava os trechos dele como vetores no PostgreSQL com pgVector e abre um chat no
+terminal que responde **só** com base no PDF. O que o documento não cobre recebe a resposta "Não tenho informações
+necessárias para responder sua pergunta."
 
-- Ingestão: Ler um arquivo PDF e salvar suas informações em um banco de dados PostgreSQL com extensão pgVector.
-- Busca: Permitir que o usuário faça perguntas via linha de comando (CLI) e receba respostas baseadas apenas no conteúdo do PDF.
+## Como funciona
 
-## Exemplo no CLI
+| Script | O que faz |
+|---|---|
+| `src/ingest.py` | Carrega o PDF com `PyPDFLoader`, divide em chunks de 1000 caracteres com overlap de 150 (`RecursiveCharacterTextSplitter`), gera os embeddings e grava no pgVector (`PGVector`). |
+| `src/search.py` | Vetoriza a pergunta, busca os 10 trechos mais próximos (`similarity_search_with_score(query, k=10)`), monta o prompt do enunciado e chama a LLM. |
+| `src/chat.py` | Laço de perguntas e respostas no terminal. Digite `sair` (ou Ctrl+C) para encerrar. |
 
-Faça sua pergunta:
+## Modelos
+
+O provedor é o Google Gemini. Os modelos foram escolhidos na documentação oficial, conferida em 21/12/2026.
+
+| Uso | Modelo | Por quê |
+|---|---|---|
+| Embeddings | `models/gemini-embedding-001` | Estável e com nível gratuito; gera vetores de 3072 dimensões. |
+| Respostas | `gemini-3.5-flash-lite` | O modelo leve da família, com nível gratuito; basta para o volume do desafio. |
+
+O código não define `temperature`: nos modelos Gemini 3.5 o parâmetro está obsoleto, e a documentação do Google manda
+omiti-lo. A versão do `langchain-google-genai` fixada no `requirements.txt` ainda envia o padrão dela, 0.7, que o
+modelo aceita.
+
+Só o Google foi implementado e testado. Para usar a OpenAI, seria preciso trocar as classes de embeddings e de chat.
+
+## Pré-requisitos
+
+- Python 3.12 (testado com o 3.12.0).
+- Docker com Docker Compose.
+- Uma chave de API do [Google AI Studio](https://aistudio.google.com/apikey).
+
+## Configuração
+
+Copie o `.env.example` para `.env` e preencha a `GOOGLE_API_KEY`. As outras variáveis já vêm com valores que
+funcionam com o `docker-compose.yml` deste repositório.
+
+| Variável | Valor padrão | Para quê |
+|---|---|---|
+| `GOOGLE_API_KEY` | (vazio) | Chave do Google AI Studio. Fica só no `.env`, que o Git ignora. |
+| `GOOGLE_EMBEDDING_MODEL` | `models/gemini-embedding-001` | Modelo de embeddings. |
+| `GOOGLE_LLM_MODEL` | `gemini-3.5-flash-lite` | Modelo que escreve as respostas. |
+| `DATABASE_URL` | `postgresql+psycopg://postgres:postgres@localhost:5432/rag` | Conexão com o Postgres do Compose (driver psycopg 3). |
+| `PG_VECTOR_COLLECTION_NAME` | `documento_pdf` | Nome da collection no pgVector. |
+| `PDF_PATH` | `document.pdf` | PDF a ingerir. Caminho relativo vale a partir da raiz do projeto. |
+
+## Execução
+
+### Linux e macOS
+
+```bash
+python3 -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env          # e preencha a GOOGLE_API_KEY
+docker compose up -d
+python src/ingest.py
+python src/chat.py
+```
+
+### Windows (PowerShell)
+
+```powershell
+py -3.12 -m venv venv
+.\venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+Copy-Item .env.example .env   # e preencha a GOOGLE_API_KEY
+docker compose up -d
+python src/ingest.py
+python src/chat.py
+```
+
+Para derrubar o banco, `docker compose down`. Com `docker compose down -v`, o volume com os vetores também é apagado.
+
+## Exemplo
 
 ```
+Faça sua pergunta (digite 'sair' para encerrar):
+
 PERGUNTA: Qual o faturamento da Empresa SuperTechIABrazil?
-RESPOSTA: O faturamento foi de 10 milhões de reais.
-
----
-
-Perguntas fora do contexto:
+RESPOSTA: R$ 10.000.000,00
 
 PERGUNTA: Quantos clientes temos em 2024?
 RESPOSTA: Não tenho informações necessárias para responder sua pergunta.
 ```
 
-## Tecnologias obrigatórias
+## Observações
 
-- Linguagem: Python
-- Framework: LangChain
-- Banco de dados: PostgreSQL + pgVector
-- Execução do banco de dados: Docker & Docker Compose (docker-compose fornecido no repositório de exemplo)
-
-## Pacotes recomendados
-
-- Split: `from langchain_text_splitters import RecursiveCharacterTextSplitter`
-- Embeddings (OpenAI): `from langchain_openai import OpenAIEmbeddings`
-- Embeddings (Gemini): `from langchain_google_genai import GoogleGenerativeAIEmbeddings`
-- PDF: `from langchain_community.document_loaders import PyPDFLoader`
-- Ingestão: `from langchain_postgres import PGVector`
-- Busca: `similarity_search_with_score(query, k=10)`
-
-## OpenAI
-
-- Crie uma API Key da OpenAI.
-- Você vai precisar de um modelo de embeddings e de um modelo de LLM para responder. Consulte a documentação oficial da OpenAI para ver os modelos disponíveis.
-
-## Gemini
-
-- Crie uma API Key da Google.
-- Você vai precisar de um modelo de embeddings e de um modelo de LLM para responder. Consulte a documentação oficial do Google para ver os modelos disponíveis.
-
-Os limites de requisições gratuitas dos modelos podem mudar com frequência. Para informações atualizadas, consulte a documentação oficial do Google.
-
-## Escolha dos modelos
-
-Este desafio não fixa modelos. Nomes e versões mudam com frequência e alguns são descontinuados, então faz parte do desafio consultar a documentação oficial do provedor que você escolher, ver quais modelos estão disponíveis no momento e selecionar os que atendem ao objetivo. Para o volume deste desafio, os modelos mais leves e baratos de cada provedor são suficientes.
-
-Atenção: modelos de embedding diferentes geram vetores com dimensões diferentes. A tabela de vetores é criada na primeira ingestão, já com a dimensão do modelo que você escolheu. Se você trocar de modelo de embeddings depois disso, a ingestão passa a falhar por incompatibilidade de dimensão. Nesse caso é responsabilidade sua apagar a collection existente (ou o volume do banco) e refazer a ingestão do zero com o novo modelo.
-
-## Requisitos
-
-### 1. Ingestão do PDF
-
-- O PDF deve ser dividido em chunks de 1000 caracteres com overlap de 150.
-- Cada chunk deve ser convertido em embedding.
-- Os vetores devem ser armazenados no banco de dados PostgreSQL com pgVector.
-
-### 2. Consulta via CLI
-
-Criar um script Python para simular um chat no terminal.
-
-Passos ao receber uma pergunta:
-
-- Vetorizar a pergunta.
-- Buscar os 10 resultados mais relevantes (k=10) no banco vetorial.
-- Montar o prompt e chamar a LLM.
-- Retornar a resposta ao usuário.
-
-Prompt a ser utilizado:
-
-```
-CONTEXTO:
-{resultados concatenados do banco de dados}
-
-REGRAS:
-- Responda somente com base no CONTEXTO.
-- Se a informação não estiver explicitamente no CONTEXTO, responda:
-  "Não tenho informações necessárias para responder sua pergunta."
-- Nunca invente ou use conhecimento externo.
-- Nunca produza opiniões ou interpretações além do que está escrito.
-
-EXEMPLOS DE PERGUNTAS FORA DO CONTEXTO:
-Pergunta: "Qual é a capital da França?"
-Resposta: "Não tenho informações necessárias para responder sua pergunta."
-
-Pergunta: "Quantos clientes temos em 2024?"
-Resposta: "Não tenho informações necessárias para responder sua pergunta."
-
-Pergunta: "Você acha isso bom ou ruim?"
-Resposta: "Não tenho informações necessárias para responder sua pergunta."
-
-PERGUNTA DO USUÁRIO:
-{pergunta do usuário}
-
-RESPONDA A "PERGUNTA DO USUÁRIO"
-```
-
-## Estrutura obrigatória do projeto
-
-Faça um fork do repositório para utilizar a estrutura abaixo: https://github.com/devfullcycle/mba-ia-desafio-ingestao-busca
-
-```
-├── docker-compose.yml
-├── requirements.txt      # Dependências
-├── .env.example          # Template das variáveis de ambiente
-├── src/
-│   ├── ingest.py         # Script de ingestão do PDF
-│   ├── search.py         # Script de busca
-│   ├── chat.py           # CLI para interação com usuário
-├── document.pdf          # PDF para ingestão
-└── README.md             # Instruções de execução
-```
-
-## VirtualEnv para Python
-
-Crie e ative um ambiente virtual antes de instalar dependências:
-
-```
-python3 -m venv venv
-source venv/bin/activate
-```
-
-## Ordem de execução
-
-1. Subir o banco de dados:
-
-```
-docker compose up -d
-```
-
-2. Executar ingestão do PDF:
-
-```
-python src/ingest.py
-```
-
-3. Rodar o chat:
-
-```
-python src/chat.py
-```
-
-## Entregável
-
-Repositório público no GitHub contendo todo o código-fonte e README com instruções claras de execução do projeto.
+- **Limite do nível gratuito:** os embeddings do Gemini aceitam 30 mil tokens por minuto. O PDF tem 67 chunks, que
+  passam disso num lote só. Por isso a ingestão envia lotes de 20 chunks e, quando a API responde 429, espera o tempo
+  que ela indica. A ingestão leva de 2 a 3 minutos.
+- **Ingestão repetida:** cada execução apaga a collection e grava tudo de novo, sem duplicar trechos. Os embeddings
+  são gerados antes de mexer no banco: se a API falhar, os dados anteriores continuam lá. Na primeira execução, o
+  `langchain_postgres` mostra "Collection not found"; é só um aviso de que ainda não havia o que apagar.
+- **Troca do modelo de embeddings:** como a collection é recriada a cada ingestão, basta mudar o
+  `GOOGLE_EMBEDDING_MODEL` e rodar o `ingest.py` de novo.
+- **Respostas em partes:** o Gemini 3.5 às vezes devolve a resposta dividida em partes, e o `StrOutputParser` da
+  versão do LangChain fixada no `requirements.txt` fica só com a primeira (um valor como "R$ 1.080.577.131,56" virava
+  "R$ 1"). O `search.py` junta todas as partes de texto antes de responder.
+- **Privacidade:** no nível gratuito, o Google pode usar o conteúdo enviado para melhorar os produtos dele. Não use
+  dados reais ou confidenciais com essa chave.
+- **Testes:** a execução foi testada no Windows 11, com Docker Desktop. Os comandos de Linux e macOS seguem o
+  enunciado.
