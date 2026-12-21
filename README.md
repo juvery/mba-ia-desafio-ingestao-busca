@@ -100,6 +100,14 @@ RESPOSTA: Não tenho informações necessárias para responder sua pergunta.
   `langchain_postgres` mostra "Collection not found"; é só um aviso de que ainda não havia o que apagar.
 - **Troca do modelo de embeddings:** como a collection é recriada a cada ingestão, basta mudar o
   `GOOGLE_EMBEDDING_MODEL` e rodar o `ingest.py` de novo.
+- **Tipo de embedding:** os trechos do PDF são vetorizados como `RETRIEVAL_DOCUMENT`, e a pergunta, como
+  `RETRIEVAL_QUERY`, o par que a documentação do Gemini indica para busca com o `gemini-embedding-001`. O tipo é fixado no código porque o
+  `embed_query` da versão do `langchain-google-genai` fixada no `requirements.txt`, sem ele, envia
+  `RETRIEVAL_DOCUMENT` também para a pergunta.
+- **Mais de uma collection:** o mesmo banco pode ter várias, cada uma com o seu `PG_VECTOR_COLLECTION_NAME`. Os
+  trechos recebem ids gerados pela biblioteca, então ingerir o mesmo PDF numa segunda collection não mexe na primeira.
+- **Extensão `vector`:** o serviço `bootstrap_vector_ext` do Compose cria a extensão assim que o Postgres fica pronto.
+  O `PGVector` também a cria, se faltar, na primeira conexão.
 - **Respostas em partes:** o Gemini 3.5 às vezes devolve a resposta dividida em partes, e o `StrOutputParser` da
   versão do LangChain fixada no `requirements.txt` fica só com a primeira (um valor como "R$ 1.080.577.131,56" virava
   "R$ 1"). O `search.py` junta todas as partes de texto antes de responder.

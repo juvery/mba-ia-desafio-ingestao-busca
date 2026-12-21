@@ -75,7 +75,10 @@ def search_prompt(question=None):
         return None
 
     try:
-        embeddings = GoogleGenerativeAIEmbeddings(model=os.getenv("GOOGLE_EMBEDDING_MODEL"))
+        # A pergunta é vetorizada como consulta, e os trechos, na ingestão, como documento: é o par que a documentação
+        # do Gemini indica para busca. O tipo vai fixado aqui porque o embed_query do langchain-google-genai 2.1.9,
+        # sem ele, envia RETRIEVAL_DOCUMENT.
+        embeddings = GoogleGenerativeAIEmbeddings(model=os.getenv("GOOGLE_EMBEDDING_MODEL"), task_type="RETRIEVAL_QUERY")
         store = PGVector(
             embeddings=embeddings,
             collection_name=os.getenv("PG_VECTOR_COLLECTION_NAME"),

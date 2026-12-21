@@ -74,9 +74,9 @@ def ingest_pdf():
     textos = [chunk.page_content for chunk in chunks]
     # Grava só o nome do arquivo, e não o caminho completo da máquina de quem rodou.
     metadados = [{**chunk.metadata, "source": pdf.name} for chunk in chunks]
-    ids = [f"{pdf.stem}-p{chunk.metadata.get('page', 0)}-c{i}" for i, chunk in enumerate(chunks)]
 
-    embeddings = GoogleGenerativeAIEmbeddings(model=os.getenv("GOOGLE_EMBEDDING_MODEL"))
+    # Os trechos são vetorizados como documento; a pergunta, no search.py, como consulta.
+    embeddings = GoogleGenerativeAIEmbeddings(model=os.getenv("GOOGLE_EMBEDDING_MODEL"), task_type="RETRIEVAL_DOCUMENT")
     # Os vetores são gerados antes de mexer no banco: se a API falhar, a collection anterior continua intacta.
     vetores = gerar_embeddings(embeddings, textos)
     print(f"{len(vetores)} embeddings gerados, com {len(vetores[0])} dimensões.")
@@ -90,8 +90,10 @@ def ingest_pdf():
         use_jsonb=True,
         pre_delete_collection=True,
     )
-    store.add_embeddings(texts=textos, embeddings=vetores, metadatas=metadados, ids=ids)
-    print(f"Ingestão concluída: {len(ids)} chunks na collection '{os.getenv('PG_VECTOR_COLLECTION_NAME')}'.")
+    # Sem ids próprios: a biblioteca gera um UUID por trecho. O id é chave única da tabela inteira, e não de cada
+    # collection; ids montados só a partir do PDF fariam uma segunda collection sobrescrever os trechos da primeira.
+    store.add_embeddings(texts=textos, embeddings=vetores, metadatas=metadados)
+    print(f"Ingestão concluída: {len(vetores)} chunks na collection '{os.getenv('PG_VECTOR_COLLECTION_NAME')}'.")
 
 
 if __name__ == "__main__":
